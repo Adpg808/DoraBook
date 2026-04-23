@@ -1,0 +1,858 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dora-Book - 大学图书馆书籍筛选工具</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .drop-zone { transition: all 0.3s ease; }
+        .drop-zone.dragover { border-color: #3b82f6; background-color: #eff6ff; }
+        .progress-bar { transition: width 0.3s ease; }
+        .tab-active { border-bottom: 2px solid #3b82f6; color: #3b82f6; }
+        .fade-in { animation: fadeIn 0.3s ease; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+        .book-card:hover { transform: translateY(-2px); box-shadow: 0 10px 25px -5px rgba(0,0,0,0.1); }
+        .book-card { transition: all 0.2s ease; }
+        .spinner { animation: spin 1s linear infinite; }
+        @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+    <div id="app" class="max-w-7xl mx-auto px-4 py-8">
+        <header class="mb-8">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 bg-blue-600 rounded-lg flex items-center justify-center">
+                        <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path>
+                        </svg>
+                    </div>
+                    <div>
+                        <h1 class="text-2xl font-bold text-gray-900">Dora-Book</h1>
+                        <p class="text-sm text-gray-500">大学图书馆书籍筛选工具</p>
+                    </div>
+                </div>
+                <div class="flex gap-2">
+                    <button id="historyBtn" class="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                        </svg>
+                    </button>
+                    <button id="settingsBtn" class="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path>
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                    </svg>
+                </button>
+            </div>
+        </header>
+
+        <div id="settingsPanel" class="hidden mb-8 bg-white rounded-xl shadow-sm border border-gray-200 p-6 fade-in">
+            <h3 class="text-lg font-semibold text-gray-900 mb-4">筛选设置</h3>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">决策风格</label>
+                    <select id="decisionStyle" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                        <option value="strict">严格</option>
+                        <option value="balanced" selected>平衡</option>
+                        <option value="lenient">宽松</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">判定模式</label>
+                    <select id="judgeMode" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                        <option value="hybrid" selected>Hybrid (规则+LLM)</option>
+                        <option value="llm_only">LLM Only (仅LLM)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">总并发数</label>
+                    <input type="number" id="concurrency" value="6" min="1" max="50" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">检索并发数</label>
+                    <input type="number" id="retrievalConcurrency" value="0" min="0" max="50" placeholder="默认=总并发数" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">判定并发数</label>
+                    <input type="number" id="judgeConcurrency" value="0" min="0" max="50" placeholder="默认=总并发数" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">缓存目录</label>
+                    <input type="text" id="cacheDir" value=".cache/dora_book" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                </div>
+                <div class="flex items-end">
+                    <label class="flex items-center gap-2">
+                        <input type="checkbox" id="offlineMode" class="w-4 h-4 text-blue-600 rounded">
+                        <span class="text-sm text-gray-700">离线模式</span>
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <div id="uploadSection" class="mb-8">
+            <div id="dropZone" class="drop-zone border-2 border-dashed border-gray-300 rounded-xl p-12 text-center cursor-pointer hover:border-blue-400 hover:bg-blue-50/50">
+                <div class="mb-4">
+                    <svg class="w-12 h-12 text-gray-400 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path>
+                    </svg>
+                </div>
+                <p class="text-lg font-medium text-gray-700 mb-1">拖放 CSV 文件到此处</p>
+                <p class="text-sm text-gray-500 mb-4">或点击选择文件</p>
+                <p class="text-xs text-gray-400">CSV 需包含列：书名、ISBN、详情页URL</p>
+                <input type="file" id="fileInput" accept=".csv" class="hidden">
+            </div>
+
+            <div id="fileInfo" class="hidden mt-4 bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 bg-green-100 rounded-lg flex items-center justify-center">
+                            <svg class="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                            </svg>
+                        </div>
+                        <div>
+                            <p id="fileName" class="font-medium text-gray-900"></p>
+                            <p id="fileCount" class="text-sm text-gray-500"></p>
+                        </div>
+                    </div>
+                    <div class="flex gap-3">
+                        <button id="clearFileBtn" class="px-4 py-2 text-gray-600 hover:text-gray-800 hover:bg-gray-100 rounded-lg transition">
+                            清除
+                        </button>
+                        <button id="startBtn" class="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition font-medium">
+                            开始筛选
+                        </button>
+                    </div>
+                </div>
+                <div id="sampleBooks" class="mt-4 pt-4 border-t border-gray-100">
+                    <p class="text-sm text-gray-500 mb-2">预览（前5本）：</p>
+                    <div id="sampleList" class="flex flex-wrap gap-2"></div>
+                </div>
+            </div>
+        </div>
+
+        <div id="progressSection" class="hidden mb-8">
+            <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+                <div class="flex items-center justify-between mb-4">
+                    <h3 class="text-lg font-semibold text-gray-900">筛选进度</h3>
+                    <div id="statusBadge" class="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-sm font-medium"></div>
+                </div>
+
+                <div class="mb-4 space-y-4">
+                    <div>
+                        <div class="flex justify-between text-sm text-gray-600 mb-2">
+                            <span>检索进度</span>
+                            <span id="retrievalProgressText">0 / 0</span>
+                        </div>
+                        <div class="h-3 bg-gray-200 rounded-full overflow-hidden">
+                            <div id="retrievalProgressBar" class="progress-bar h-full bg-sky-500 rounded-full" style="width: 0%"></div>
+                        </div>
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-sm text-gray-600 mb-2">
+                            <span>判定进度</span>
+                            <span id="judgeProgressText">0 / 0</span>
+                        </div>
+                        <div class="h-3 bg-gray-200 rounded-full overflow-hidden">
+                            <div id="judgeProgressBar" class="progress-bar h-full bg-blue-600 rounded-full" style="width: 0%"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
+                    <div class="bg-gray-50 rounded-lg p-4">
+                        <p class="text-2xl font-bold text-gray-900" id="statTotal">0</p>
+                        <p class="text-sm text-gray-500">总数</p>
+                    </div>
+                    <div class="bg-green-50 rounded-lg p-4">
+                        <p class="text-2xl font-bold text-green-600" id="statAccepted">0</p>
+                        <p class="text-sm text-gray-500">已接受</p>
+                    </div>
+                    <div class="bg-red-50 rounded-lg p-4">
+                        <p class="text-2xl font-bold text-red-600" id="statRejected">0</p>
+                        <p class="text-sm text-gray-500">已拒绝</p>
+                    </div>
+                    <div class="bg-yellow-50 rounded-lg p-4">
+                        <p class="text-2xl font-bold text-yellow-600" id="statReview">0</p>
+                        <p class="text-sm text-gray-500">待复核</p>
+                    </div>
+                </div>
+
+                <div id="currentBook" class="hidden bg-gray-50 rounded-lg p-4">
+                    <div class="flex items-center gap-2 text-sm text-gray-600">
+                        <svg class="w-4 h-4 spinner text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                        </svg>
+                        <span id="currentBookLabel">正在处理：</span>
+                        <span id="currentBookTitle" class="font-medium text-gray-900"></span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="resultsSection" class="hidden">
+            <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+                <div class="flex border-b border-gray-200">
+                    <button class="tab-btn flex-1 px-6 py-4 text-center font-medium tab-active" data-tab="review">
+                        <span class="inline-flex items-center gap-2">
+                            待复核
+                            <span id="tabReviewCount" class="px-2 py-0.5 bg-yellow-100 text-yellow-700 rounded-full text-xs">0</span>
+                        </span>
+                    </button>
+                    <button class="tab-btn flex-1 px-6 py-4 text-center font-medium text-gray-500 hover:text-gray-700" data-tab="accept">
+                        <span class="inline-flex items-center gap-2">
+                            已接受
+                            <span id="tabAcceptCount" class="px-2 py-0.5 bg-green-100 text-green-700 rounded-full text-xs">0</span>
+                        </span>
+                    </button>
+                    <button class="tab-btn flex-1 px-6 py-4 text-center font-medium text-gray-500 hover:text-gray-700" data-tab="reject">
+                        <span class="inline-flex items-center gap-2">
+                            已拒绝
+                            <span id="tabRejectCount" class="px-2 py-0.5 bg-red-100 text-red-700 rounded-full text-xs">0</span>
+                        </span>
+                    </button>
+                </div>
+
+                <div class="p-4 border-b border-gray-100 bg-gray-50 flex justify-between items-center">
+                    <div class="flex gap-4 items-center flex-wrap">
+                        <input type="text" id="searchInput" placeholder="搜索书名、ISBN..." class="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 w-64">
+                        <div class="flex flex-col gap-2">
+                            <div class="flex gap-2 flex-wrap items-center">
+                                <span class="text-xs font-semibold uppercase tracking-wide text-blue-700">Rejudge</span>
+                                <button class="batch-action-btn px-3 py-2 bg-blue-50 text-blue-700 rounded-lg hover:bg-blue-100 transition text-sm font-medium" data-operation="rejudge" data-scope="all">全量 rejudge</button>
+                                <button class="batch-action-btn px-3 py-2 bg-green-50 text-green-700 rounded-lg hover:bg-green-100 transition text-sm font-medium" data-operation="rejudge" data-scope="accept">rejudge 已接受</button>
+                                <button class="batch-action-btn px-3 py-2 bg-red-50 text-red-700 rounded-lg hover:bg-red-100 transition text-sm font-medium" data-operation="rejudge" data-scope="reject">rejudge 已拒绝</button>
+                                <button class="batch-action-btn px-3 py-2 bg-yellow-50 text-yellow-700 rounded-lg hover:bg-yellow-100 transition text-sm font-medium" data-operation="rejudge" data-scope="review">rejudge 待复核</button>
+                            </div>
+                            <div class="flex gap-2 flex-wrap items-center">
+                                <span class="text-xs font-semibold uppercase tracking-wide text-purple-700">Recheck</span>
+                                <button class="batch-action-btn px-3 py-2 bg-purple-50 text-purple-700 rounded-lg hover:bg-purple-100 transition text-sm font-medium" data-operation="recheck" data-scope="all">全量 recheck</button>
+                                <button class="batch-action-btn px-3 py-2 bg-emerald-50 text-emerald-700 rounded-lg hover:bg-emerald-100 transition text-sm font-medium" data-operation="recheck" data-scope="accept">recheck 已接受</button>
+                                <button class="batch-action-btn px-3 py-2 bg-rose-50 text-rose-700 rounded-lg hover:bg-rose-100 transition text-sm font-medium" data-operation="recheck" data-scope="reject">recheck 已拒绝</button>
+                                <button class="batch-action-btn px-3 py-2 bg-amber-50 text-amber-700 rounded-lg hover:bg-amber-100 transition text-sm font-medium" data-operation="recheck" data-scope="review">recheck 待复核</button>
+                            </div>
+                        </div>
+                    </div>
+                    <button id="exportBtn" class="px-4 py-2 bg-gray-800 text-white rounded-lg hover:bg-gray-900 transition font-medium flex items-center gap-2">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+                        </svg>
+                        导出结果
+                    </button>
+                </div>
+
+                <div id="tabContent" class="p-6">
+                    <div id="reviewTab" class="tab-content"></div>
+                    <div id="acceptTab" class="tab-content hidden"></div>
+                    <div id="rejectTab" class="tab-content hidden"></div>
+                </div>
+            </div>
+        </div>
+
+        <div id="historyPanel" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+            <div class="bg-white rounded-xl shadow-xl max-w-2xl w-full mx-4 max-h-[80vh] flex flex-col fade-in">
+                <div class="p-6 border-b border-gray-200">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-lg font-semibold text-gray-900">历史记录</h3>
+                        <button id="closeHistoryPanel" class="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+                <div id="historyList" class="flex-1 overflow-y-auto p-6">
+                </div>
+            </div>
+        </div>
+
+        <div id="exportModal" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+            <div class="bg-white rounded-xl shadow-xl max-w-md w-full mx-4 p-6 fade-in">
+                <h3 class="text-lg font-semibold text-gray-900 mb-4">导出结果</h3>
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">输出目录</label>
+                    <input type="text" id="exportDir" value="./webui_output" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                </div>
+                <div id="exportResult" class="hidden mb-4 p-4 bg-green-50 rounded-lg">
+                    <p class="text-sm text-green-700" id="exportResultText"></p>
+                </div>
+                <div class="flex justify-end gap-3">
+                    <button id="closeExportModal" class="px-4 py-2 text-gray-600 hover:text-gray-800 hover:bg-gray-100 rounded-lg transition">
+                        关闭
+                    </button>
+                    <button id="confirmExport" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition font-medium">
+                        导出
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div id="toast" class="hidden fixed bottom-4 right-4 px-6 py-3 rounded-lg shadow-lg text-white font-medium z-50 fade-in"></div>
+    </div>
+
+    <script>
+        const state = {
+            status: { state: 'idle', operation: 'idle', scope: 'all', phase: 'idle', total: 0, progress_total: 0, retrieved: 0, processed: 0, accepted: 0, rejected: 0, review: 0 },
+            results: [],
+            currentTab: 'review',
+            searchQuery: '',
+            pendingBatchAction: null
+        };
+
+        const elements = {
+            dropZone: document.getElementById('dropZone'),
+            fileInput: document.getElementById('fileInput'),
+            fileInfo: document.getElementById('fileInfo'),
+            fileName: document.getElementById('fileName'),
+            fileCount: document.getElementById('fileCount'),
+            sampleList: document.getElementById('sampleList'),
+            clearFileBtn: document.getElementById('clearFileBtn'),
+            startBtn: document.getElementById('startBtn'),
+            settingsBtn: document.getElementById('settingsBtn'),
+            settingsPanel: document.getElementById('settingsPanel'),
+            progressSection: document.getElementById('progressSection'),
+            resultsSection: document.getElementById('resultsSection'),
+            statusBadge: document.getElementById('statusBadge'),
+            retrievalProgressBar: document.getElementById('retrievalProgressBar'),
+            retrievalProgressText: document.getElementById('retrievalProgressText'),
+            judgeProgressBar: document.getElementById('judgeProgressBar'),
+            judgeProgressText: document.getElementById('judgeProgressText'),
+            statTotal: document.getElementById('statTotal'),
+            statAccepted: document.getElementById('statAccepted'),
+            statRejected: document.getElementById('statRejected'),
+            statReview: document.getElementById('statReview'),
+            currentBook: document.getElementById('currentBook'),
+            currentBookLabel: document.getElementById('currentBookLabel'),
+            currentBookTitle: document.getElementById('currentBookTitle'),
+            searchInput: document.getElementById('searchInput'),
+            exportBtn: document.getElementById('exportBtn'),
+            exportModal: document.getElementById('exportModal'),
+            closeExportModal: document.getElementById('closeExportModal'),
+            confirmExport: document.getElementById('confirmExport'),
+            exportDir: document.getElementById('exportDir'),
+            exportResult: document.getElementById('exportResult'),
+            exportResultText: document.getElementById('exportResultText'),
+            tabReviewCount: document.getElementById('tabReviewCount'),
+            tabAcceptCount: document.getElementById('tabAcceptCount'),
+            tabRejectCount: document.getElementById('tabRejectCount'),
+            reviewTab: document.getElementById('reviewTab'),
+            acceptTab: document.getElementById('acceptTab'),
+            rejectTab: document.getElementById('rejectTab'),
+            historyBtn: document.getElementById('historyBtn'),
+            historyPanel: document.getElementById('historyPanel'),
+            closeHistoryPanel: document.getElementById('closeHistoryPanel'),
+            historyList: document.getElementById('historyList'),
+            retrievalConcurrency: document.getElementById('retrievalConcurrency'),
+            judgeConcurrency: document.getElementById('judgeConcurrency')
+        };
+
+        function showToast(message, type = 'info') {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.className = 'fixed bottom-4 right-4 px-6 py-3 rounded-lg shadow-lg text-white font-medium z-50 fade-in';
+            if (type === 'success') toast.classList.add('bg-green-600');
+            else if (type === 'error') toast.classList.add('bg-red-600');
+            else toast.classList.add('bg-blue-600');
+            toast.classList.remove('hidden');
+            setTimeout(() => toast.classList.add('hidden'), 3000);
+        }
+
+        function esc(s) {
+            return (s || '').toString().replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+        }
+
+        elements.settingsBtn.addEventListener('click', () => {
+            elements.settingsPanel.classList.toggle('hidden');
+        });
+
+        elements.dropZone.addEventListener('click', () => elements.fileInput.click());
+        elements.dropZone.addEventListener('dragover', (e) => { e.preventDefault(); elements.dropZone.classList.add('dragover'); });
+        elements.dropZone.addEventListener('dragleave', () => elements.dropZone.classList.remove('dragover'));
+        elements.dropZone.addEventListener('drop', (e) => { e.preventDefault(); elements.dropZone.classList.remove('dragover'); const f = e.dataTransfer.files[0]; if (f) handleFile(f); });
+        elements.fileInput.addEventListener('change', (e) => { const f = e.target.files[0]; if (f) handleFile(f); });
+
+        async function handleFile(file) {
+            if (!file.name.endsWith('.csv')) { showToast('请上传 CSV 文件', 'error'); return; }
+            const formData = new FormData();
+            formData.append('file', file);
+            try {
+                const r = await fetch('/api/upload', { method: 'POST', body: formData });
+                const data = await r.json();
+                if (!data.success) { showToast(data.error || '上传失败', 'error'); return; }
+                state.status.total = data.total;
+                elements.fileName.textContent = file.name;
+                elements.fileCount.textContent = `共 ${data.total} 本书`;
+                elements.sampleList.innerHTML = data.sample.map(b => `<span class="px-3 py-1 bg-gray-100 text-gray-700 rounded-full text-sm">${esc(b.title)}</span>`).join('');
+                elements.fileInfo.classList.remove('hidden');
+                elements.dropZone.classList.add('hidden');
+                showToast('文件上传成功', 'success');
+            } catch (e) { showToast('上传失败: ' + e.message, 'error'); }
+        }
+
+        elements.clearFileBtn.addEventListener('click', () => {
+            elements.fileInfo.classList.add('hidden');
+            elements.dropZone.classList.remove('hidden');
+            elements.fileInput.value = '';
+            state.status = { state: 'idle', operation: 'idle', scope: 'all', phase: 'idle', total: 0, progress_total: 0, retrieved: 0, processed: 0, accepted: 0, rejected: 0, review: 0 };
+            state.results = [];
+            state.pendingBatchAction = null;
+        });
+
+        elements.startBtn.addEventListener('click', async () => {
+            const payload = {
+                decision_style: document.getElementById('decisionStyle').value,
+                judge_mode: document.getElementById('judgeMode').value,
+                concurrency: parseInt(document.getElementById('concurrency').value),
+                retrieval_concurrency: parseInt(document.getElementById('retrievalConcurrency').value) || 0,
+                judge_concurrency: parseInt(document.getElementById('judgeConcurrency').value) || 0,
+                offline: document.getElementById('offlineMode').checked,
+                cache_dir: document.getElementById('cacheDir').value
+            };
+            try {
+                const r = await fetch('/api/start', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+                const data = await r.json();
+                if (!data.success) { showToast(data.error || '启动失败', 'error'); return; }
+                elements.startBtn.disabled = true;
+                elements.startBtn.classList.add('opacity-50', 'cursor-not-allowed');
+                connectSSE();
+                showToast('开始筛选', 'success');
+            } catch (e) { showToast('启动失败: ' + e.message, 'error'); }
+        });
+
+        let sseSource = null;
+        function connectSSE() {
+            if (sseSource) sseSource.close();
+            sseSource = new EventSource('/api/progress');
+            sseSource.onmessage = (ev) => {
+                const d = JSON.parse(ev.data);
+                if (d.type === 'status') updateStatus(d.status);
+                if (d.result && d.type === 'status') upsertResult(d.result);
+                if (d.type === 'review_updated') {
+                    upsertResult(d.result);
+                }
+                if (d.type === 'result_updated') {
+                    upsertResult(d.result);
+                }
+                if (state.results.length > 0) {
+                    elements.resultsSection.classList.remove('hidden');
+                    updateCounts();
+                    renderTab();
+                }
+            };
+            sseSource.onerror = () => { setTimeout(() => { if (state.status.state === 'running') connectSSE(); }, 1000); };
+        }
+
+        function upsertResult(result) {
+            const idx = state.results.findIndex(r => r.record_id === result.record_id);
+            if (idx >= 0) state.results[idx] = result;
+            else state.results.push(result);
+        }
+
+        function updateStatus(s) {
+            state.status = s;
+            if (s.state !== 'running') state.pendingBatchAction = null;
+            const phase = s.phase || (s.state === 'completed' ? 'completed' : 'idle');
+            const progressTotal = s.progress_total || s.total;
+            const retrievalPct = progressTotal > 0 ? Math.round((s.retrieved / progressTotal) * 100) : 0;
+            const judgePct = progressTotal > 0 ? Math.round((s.processed / progressTotal) * 100) : 0;
+
+            // 控制进度条区域显示：只有在运行中或已完成且有结果时显示
+            if (s.state === 'running' || (s.state === 'completed' && s.processed > 0)) {
+                elements.progressSection.classList.remove('hidden');
+            } else {
+                elements.progressSection.classList.add('hidden');
+            }
+
+            elements.retrievalProgressBar.style.width = retrievalPct + '%';
+            elements.retrievalProgressText.textContent = `${s.retrieved} / ${progressTotal}`;
+            elements.judgeProgressBar.style.width = judgePct + '%';
+            elements.judgeProgressText.textContent = `${s.processed} / ${progressTotal}`;
+            elements.statTotal.textContent = s.total;
+            elements.statAccepted.textContent = s.accepted;
+            elements.statRejected.textContent = s.rejected;
+            elements.statReview.textContent = s.review;
+
+            let badgeText = '就绪';
+            if (s.state === 'running') {
+                if (s.operation === 'rejudge') badgeText = '重判中';
+                else if (s.operation === 'recheck') badgeText = phase === 'retrieval' ? '复查检索中' : '复查判定中';
+                else badgeText = phase === 'retrieval' ? '检索中' : '判定中';
+            } else if (s.state === 'completed') {
+                badgeText = s.operation === 'rejudge' ? '重判完成' : s.operation === 'recheck' ? '复查完成' : '已完成';
+            } else if (s.state === 'error') {
+                badgeText = '错误';
+            }
+            elements.statusBadge.textContent = badgeText;
+            elements.statusBadge.className = 'px-3 py-1 rounded-full text-sm font-medium ' + ({
+                'idle':'bg-gray-100 text-gray-700','running':'bg-blue-100 text-blue-700','completed':'bg-green-100 text-green-700','error':'bg-red-100 text-red-700'
+            }[s.state] || 'bg-gray-100 text-gray-700');
+
+            if (s.state === 'running' && s.current_title) {
+                elements.currentBook.classList.remove('hidden');
+                if (s.operation === 'rejudge') elements.currentBookLabel.textContent = '正在重新判定：';
+                else if (s.operation === 'recheck') elements.currentBookLabel.textContent = phase === 'retrieval' ? '刚完成复查检索：' : '正在复查判定：';
+                else elements.currentBookLabel.textContent = phase === 'retrieval' ? '刚完成检索：' : '正在判定：';
+                elements.currentBookTitle.textContent = s.current_title;
+            } else {
+                elements.currentBook.classList.add('hidden');
+            }
+
+            if (s.state === 'completed' || s.state === 'error') {
+                elements.startBtn.disabled = false;
+                elements.startBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+            }
+
+            if (s.state === 'completed') {
+                showToast(s.operation === 'rejudge' ? '批量 rejudge 完成' : s.operation === 'recheck' ? '批量 recheck 完成' : '筛选完成', 'success');
+                if (sseSource) sseSource.close();
+                loadAllResults();
+            }
+
+            renderBatchActionButtons();
+        }
+
+        async function loadAllResults() {
+            try {
+                const r = await fetch('/api/results');
+                const d = await r.json();
+                state.results = d.results || [];
+                updateCounts();
+                renderTab();
+            } catch (e) { console.error(e); }
+        }
+
+        function updateCounts() {
+            const acc = state.results.filter(r => (r.manual_decision || r.decision) === 'accept').length;
+            const rej = state.results.filter(r => (r.manual_decision || r.decision) === 'reject').length;
+            const rev = state.results.filter(r => !r.manually_reviewed && r.decision === 'review').length;
+            elements.tabAcceptCount.textContent = acc;
+            elements.tabRejectCount.textContent = rej;
+            elements.tabReviewCount.textContent = rev;
+            renderBatchActionButtons();
+        }
+
+        function countResultsForScope(scope) {
+            if (scope === 'all') return state.results.length;
+            if (scope === 'review') return state.results.filter(r => r.decision === 'review' && !r.manually_reviewed).length;
+            return state.results.filter(r => (r.manual_decision || r.decision) === scope).length;
+        }
+
+        function isBatchActionRunning() {
+            return state.pendingBatchAction !== null || (state.status.state === 'running' && (state.status.operation === 'rejudge' || state.status.operation === 'recheck'));
+        }
+
+        function renderBatchActionButtons() {
+            document.querySelectorAll('.batch-action-btn').forEach(btn => {
+                const operation = btn.dataset.operation;
+                const scope = btn.dataset.scope;
+                const noMatches = countResultsForScope(scope) === 0;
+                const disabled = noMatches || state.status.state === 'running';
+                const isPending =
+                    (state.pendingBatchAction && state.pendingBatchAction.operation === operation && state.pendingBatchAction.scope === scope)
+                    || (state.status.state === 'running' && state.status.operation === operation && state.status.scope === scope);
+                btn.disabled = disabled;
+                btn.classList.toggle('opacity-50', disabled);
+                btn.classList.toggle('cursor-not-allowed', disabled);
+                if (isPending) {
+                    btn.dataset.originalText = btn.dataset.originalText || btn.textContent;
+                    btn.textContent = operation === 'rejudge' ? 'rejudge中...' : 'recheck中...';
+                } else if (btn.dataset.originalText) {
+                    btn.textContent = btn.dataset.originalText;
+                }
+            });
+        }
+
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.tab-btn').forEach(b => { b.classList.remove('tab-active'); b.classList.add('text-gray-500'); });
+                btn.classList.add('tab-active');
+                btn.classList.remove('text-gray-500');
+                state.currentTab = btn.dataset.tab;
+                renderTab();
+            });
+        });
+
+        elements.searchInput.addEventListener('input', (e) => {
+            state.searchQuery = e.target.value.toLowerCase();
+            renderTab();
+        });
+
+        function renderTab() {
+            const tab = state.currentTab;
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.add('hidden'));
+            const el = document.getElementById(tab + 'Tab');
+            el.classList.remove('hidden');
+
+            let books = state.results.filter(b => {
+                if (tab === 'review') return b.decision === 'review' && !b.manually_reviewed;
+                const eff = b.manual_decision || b.decision;
+                return eff === (tab === 'accept' ? 'accept' : 'reject');
+            });
+
+            if (state.searchQuery) {
+                books = books.filter(b => (b.title + ' ' + b.isbn).toLowerCase().includes(state.searchQuery));
+            }
+
+            if (tab === 'review') {
+                el.innerHTML = books.length === 0 ? emptyState('没有待复核的书籍') : books.map(b => renderReviewCard(b)).join('');
+                el.querySelectorAll('[data-action="accept"], [data-action="reject"]').forEach(btn => {
+                    btn.addEventListener('click', () => handleReview(btn.dataset.recordId, btn.dataset.action));
+                });
+            } else {
+                el.innerHTML = books.length === 0 ? emptyState('没有书籍') : renderTable(books, tab);
+            }
+        }
+
+        function emptyState(msg) {
+            return `<div class="text-center py-12"><svg class="w-12 h-12 text-gray-300 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path></svg><p class="text-gray-500">${msg}</p></div>`;
+        }
+
+        function renderReviewCard(b) {
+            const links = b.links || {};
+            const reviewDisabled = state.status.state === 'running';
+            return `<div class="book-card bg-white border border-gray-200 rounded-xl p-6 mb-4 fade-in">
+                <div class="flex gap-6">
+                    <div class="flex-1">
+                        <h4 class="text-lg font-semibold text-gray-900 mb-2">${esc(b.title)}</h4>
+                        <div class="flex flex-wrap gap-2 mb-3 text-sm">
+                            ${b.isbn ? `<span class="px-2 py-0.5 bg-gray-100 text-gray-600 rounded">${esc(b.isbn)}</span>` : ''}
+                            ${b.authors ? `<span class="px-2 py-0.5 bg-gray-100 text-gray-600 rounded">${esc(b.authors)}</span>` : ''}
+                            ${b.publisher ? `<span class="px-2 py-0.5 bg-gray-100 text-gray-600 rounded">${esc(b.publisher)}</span>` : ''}
+                            <span class="px-2 py-0.5 bg-yellow-100 text-yellow-700 rounded">置信度 ${(b.confidence * 100).toFixed(0)}%</span>
+                        </div>
+                        ${b.rationale ? `<p class="text-sm text-gray-600 mb-3"><span class="font-medium">判定理由：</span>${esc(b.rationale)}</p>` : ''}
+                        ${b.summary ? `<p class="text-sm text-gray-500 mb-3 line-clamp-2">${esc(b.summary)}</p>` : ''}
+                        <div class="flex flex-wrap gap-2">
+                            ${links.xhsd ? `<a href="${esc(links.xhsd)}" target="_blank" class="text-sm text-blue-600 hover:text-blue-800 flex items-center gap-1"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>新华书店</a>` : ''}
+                            ${links.google ? `<a href="${esc(links.google)}" target="_blank" class="text-sm text-blue-600 hover:text-blue-800 flex items-center gap-1"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>Google</a>` : ''}
+                            ${links.openlibrary ? `<a href="${esc(links.openlibrary)}" target="_blank" class="text-sm text-blue-600 hover:text-blue-800 flex items-center gap-1"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>Open Library</a>` : ''}
+                            ${links.douban ? `<a href="${esc(links.douban)}" target="_blank" class="text-sm text-blue-600 hover:text-blue-800 flex items-center gap-1"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>豆瓣</a>` : ''}
+                        </div>
+                    </div>
+                    <div class="flex flex-col gap-2">
+                        <button data-record-id="${esc(b.record_id)}" data-action="accept" ${reviewDisabled ? 'disabled' : ''} class="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition font-medium ${reviewDisabled ? 'opacity-50 cursor-not-allowed' : ''}">接受</button>
+                        <button data-record-id="${esc(b.record_id)}" data-action="reject" ${reviewDisabled ? 'disabled' : ''} class="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition font-medium ${reviewDisabled ? 'opacity-50 cursor-not-allowed' : ''}">拒绝</button>
+                    </div>
+                </div>
+            </div>`;
+        }
+
+        function renderResultCard(b, tab) {
+            const links = b.links || {};
+            const isAccept = tab === 'accept';
+            const badgeCls = isAccept ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700';
+            const badgeText = isAccept ? '已接受' : '已拒绝';
+            const effectiveDecision = b.manual_decision || b.decision;
+            return `<div class="book-card bg-white border border-gray-200 rounded-xl p-6 mb-4 fade-in">
+                <div class="flex gap-6">
+                    <div class="flex-1">
+                        <div class="flex items-center gap-3 mb-2">
+                            <h4 class="text-lg font-semibold text-gray-900">${esc(b.title)}</h4>
+                            <span class="px-2 py-0.5 ${badgeCls} rounded text-sm font-medium">${badgeText}</span>
+                            ${b.manually_reviewed ? `<span class="px-2 py-0.5 bg-blue-100 text-blue-700 rounded text-sm">人工判定</span>` : ''}
+                        </div>
+                        <div class="flex flex-wrap gap-2 mb-3 text-sm">
+                            ${b.isbn ? `<span class="px-2 py-0.5 bg-gray-100 text-gray-600 rounded">${esc(b.isbn)}</span>` : ''}
+                            ${b.authors ? `<span class="px-2 py-0.5 bg-gray-100 text-gray-600 rounded">${esc(b.authors)}</span>` : ''}
+                            ${b.publisher ? `<span class="px-2 py-0.5 bg-gray-100 text-gray-600 rounded">${esc(b.publisher)}</span>` : ''}
+                            <span class="px-2 py-0.5 ${isAccept ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'} rounded">置信度 ${(b.confidence * 100).toFixed(0)}%</span>
+                        </div>
+                        ${b.rationale ? `<p class="text-sm text-gray-600 mb-3"><span class="font-medium">判定理由：</span>${esc(b.rationale)}</p>` : ''}
+                        ${b.summary ? `<p class="text-sm text-gray-500 mb-3 line-clamp-2">${esc(b.summary)}</p>` : ''}
+                        <div class="flex flex-wrap gap-2">
+                            ${links.xhsd ? `<a href="${esc(links.xhsd)}" target="_blank" class="text-sm text-blue-600 hover:text-blue-800 flex items-center gap-1"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>新华书店</a>` : ''}
+                            ${links.google ? `<a href="${esc(links.google)}" target="_blank" class="text-sm text-blue-600 hover:text-blue-800 flex items-center gap-1"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>Google</a>` : ''}
+                            ${links.openlibrary ? `<a href="${esc(links.openlibrary)}" target="_blank" class="text-sm text-blue-600 hover:text-blue-800 flex items-center gap-1"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>Open Library</a>` : ''}
+                            ${links.douban ? `<a href="${esc(links.douban)}" target="_blank" class="text-sm text-blue-600 hover:text-blue-800 flex items-center gap-1"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>豆瓣</a>` : ''}
+                        </div>
+                    </div>
+                </div>
+            </div>`;
+        }
+
+        function renderTable(books, tab) {
+            return books.map(b => renderResultCard(b, tab)).join('');
+        }
+
+        async function handleReview(recordId, action) {
+            try {
+                const r = await fetch('/api/review', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ record_id: recordId, manual_decision: action }) });
+                const d = await r.json();
+                if (!d.success) { showToast(d.error || '操作失败', 'error'); return; }
+                upsertResult(d.result);
+                updateCounts();
+                renderTab();
+                updateStatus(state.status);
+                showToast(action === 'accept' ? '已接受' : '已拒绝', 'success');
+            } catch (e) { showToast('操作失败: ' + e.message, 'error'); }
+        }
+
+        async function handleBatchAction(operation, scope) {
+            if (state.status.state === 'running' || state.pendingBatchAction) return;
+            state.pendingBatchAction = { operation, scope };
+            renderBatchActionButtons();
+            try {
+                const endpoint = operation === 'rejudge' ? '/api/rejudge-batch' : '/api/recheck-batch';
+                const r = await fetch(endpoint, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ scope }) });
+                const d = await r.json();
+                if (!d.success) { showToast(d.error || `批量 ${operation} 失败`, 'error'); return; }
+                // 显示进度条区域并连接 SSE
+                elements.progressSection.classList.remove('hidden');
+                connectSSE();
+                updateStatus(await (await fetch('/api/status')).json());
+                showToast(`已启动批量 ${operation}`, 'success');
+            } catch (e) {
+                showToast(`批量 ${operation} 失败: ` + e.message, 'error');
+            } finally {
+                if (!(state.status.state === 'running' && (state.status.operation === 'rejudge' || state.status.operation === 'recheck'))) {
+                    state.pendingBatchAction = null;
+                    renderBatchActionButtons();
+                }
+            }
+        }
+
+        document.querySelectorAll('.batch-action-btn').forEach(btn => {
+            btn.addEventListener('click', () => handleBatchAction(btn.dataset.operation, btn.dataset.scope));
+        });
+
+        elements.exportBtn.addEventListener('click', () => {
+            elements.exportModal.classList.remove('hidden');
+            elements.exportResult.classList.add('hidden');
+        });
+        elements.closeExportModal.addEventListener('click', () => elements.exportModal.classList.add('hidden'));
+        elements.exportModal.addEventListener('click', (e) => { if (e.target === elements.exportModal) elements.exportModal.classList.add('hidden'); });
+
+        elements.confirmExport.addEventListener('click', async () => {
+            try {
+                const r = await fetch('/api/export', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ output_dir: elements.exportDir.value }) });
+                const d = await r.json();
+                if (!d.success) { showToast(d.error || '导出失败', 'error'); return; }
+                elements.exportResult.classList.remove('hidden');
+                elements.exportResultText.textContent = `导出成功！\n目录: ${d.output_dir}\n接受: ${d.accepted}, 拒绝: ${d.rejected}, 待复核: ${d.review}`;
+                showToast('导出成功', 'success');
+            } catch (e) { showToast('导出失败: ' + e.message, 'error'); }
+        });
+
+        // History panel functions
+        elements.historyBtn.addEventListener('click', async () => {
+            elements.historyPanel.classList.remove('hidden');
+            await loadHistoryList();
+        });
+
+        elements.closeHistoryPanel.addEventListener('click', () => {
+            elements.historyPanel.classList.add('hidden');
+        });
+
+        elements.historyPanel.addEventListener('click', (e) => {
+            if (e.target === elements.historyPanel) elements.historyPanel.classList.add('hidden');
+        });
+
+        async function loadHistoryList() {
+            try {
+                const r = await fetch('/api/history');
+                const d = await r.json();
+                renderHistoryList(d.history || []);
+            } catch (e) {
+                showToast('加载历史记录失败: ' + e.message, 'error');
+            }
+        }
+
+        function renderHistoryList(history) {
+            if (history.length === 0) {
+                elements.historyList.innerHTML = '<div class="text-center py-12"><svg class="w-12 h-12 text-gray-300 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path></svg><p class="text-gray-500">暂无历史记录</p></div>';
+                return;
+            }
+
+            elements.historyList.innerHTML = history.map(h => {
+                const dt = new Date(h.timestamp);
+                const formattedDate = dt.toLocaleString('zh-CN');
+                const judgeModeText = h.settings?.judge_mode === 'llm_only' ? '仅LLM' : '规则+LLM';
+                const decisionStyleText = { 'strict': '严格', 'balanced': '平衡', 'lenient': '宽松' }[h.settings?.decision_style] || '平衡';
+                return `
+                    <div class="border border-gray-200 rounded-xl p-4 mb-4 hover:bg-gray-50 transition">
+                        <div class="flex items-start justify-between">
+                            <div class="flex-1">
+                                <h4 class="font-medium text-gray-900 mb-1">${esc(h.filename)}</h4>
+                                <p class="text-sm text-gray-500 mb-2">${esc(formattedDate)}</p>
+                                <div class="flex flex-wrap gap-2 text-xs">
+                                    <span class="px-2 py-0.5 bg-gray-100 text-gray-600 rounded">共 ${h.total} 本</span>
+                                    <span class="px-2 py-0.5 bg-green-100 text-green-700 rounded">接受 ${h.accepted}</span>
+                                    <span class="px-2 py-0.5 bg-red-100 text-red-700 rounded">拒绝 ${h.rejected}</span>
+                                    <span class="px-2 py-0.5 bg-yellow-100 text-yellow-700 rounded">待复核 ${h.review}</span>
+                                    <span class="px-2 py-0.5 bg-blue-100 text-blue-700 rounded">${judgeModeText}</span>
+                                    <span class="px-2 py-0.5 bg-purple-100 text-purple-700 rounded">${decisionStyleText}</span>
+                                </div>
+                            </div>
+                            <div class="flex gap-2 ml-4">
+                                <button data-history-id="${esc(h.id)}" data-action="load" class="px-3 py-1.5 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition">加载</button>
+                                <button data-history-id="${esc(h.id)}" data-action="delete" class="px-3 py-1.5 text-sm text-gray-600 hover:text-red-600 hover:bg-red-50 rounded-lg transition">删除</button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            elements.historyList.querySelectorAll('[data-action="load"]').forEach(btn => {
+                btn.addEventListener('click', () => loadHistory(btn.dataset.historyId));
+            });
+            elements.historyList.querySelectorAll('[data-action="delete"]').forEach(btn => {
+                btn.addEventListener('click', () => deleteHistory(btn.dataset.historyId));
+            });
+        }
+
+        async function loadHistory(recordId) {
+            try {
+                const r = await fetch(`/api/history/${recordId}/load`, { method: 'POST' });
+                const d = await r.json();
+                if (!d.success) { showToast(d.error || '加载失败', 'error'); return; }
+                elements.historyPanel.classList.add('hidden');
+                await loadAllResults();
+                state.status = await (await fetch('/api/status')).json();
+                updateStatus(state.status);
+                elements.resultsSection.classList.remove('hidden');
+                elements.fileInfo.classList.add('hidden');
+                elements.dropZone.classList.add('hidden');
+                showToast('历史记录加载成功', 'success');
+            } catch (e) {
+                showToast('加载失败: ' + e.message, 'error');
+            }
+        }
+
+        async function deleteHistory(recordId) {
+            if (!confirm('确定要删除这条历史记录吗？')) return;
+            try {
+                const r = await fetch(`/api/history/${recordId}`, { method: 'DELETE' });
+                const d = await r.json();
+                if (!d.success) { showToast(d.error || '删除失败', 'error'); return; }
+                showToast('删除成功', 'success');
+                await loadHistoryList();
+            } catch (e) {
+                showToast('删除失败: ' + e.message, 'error');
+            }
+        }
+
+        async function init() {
+            try {
+                const r = await fetch('/api/status');
+                const s = await r.json();
+                if (s.total > 0) {
+                    state.status = s;
+                    updateStatus(s);
+                    if (s.state === 'running') {
+                        connectSSE();
+                    }
+                    if (s.processed > 0) {
+                        await loadAllResults();
+                        elements.resultsSection.classList.remove('hidden');
+                    }
+                }
+            } catch (e) { console.error(e); }
+            renderBatchActionButtons();
+        }
+
+        init();
+    </script>
+</body>
+</html>
